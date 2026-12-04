@@ -1,0 +1,43 @@
+name: Daily automated assessment
+
+on:
+  schedule:
+    - cron: '17 5 * * *'        # every day at 05:17 UTC (00:17 New York, 06:17 Paris)
+  push:
+    branches: [main, master]
+    paths: ['analyst-scores.txt']   # an analyst-set score shows within minutes
+  workflow_dispatch:              # "Run workflow" button for an update on demand
+
+permissions:
+  contents: write                 # may only change files in this repository
+
+concurrency:
+  group: daily-assessment
+  cancel-in-progress: false
+
+jobs:
+  assess:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install headless browser
+        run: |
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: Run the assessment
+        env:
+          STATICRYPT_PASSWORD: ${{ secrets.STATICRYPT_PASSWORD }}
+        run: node .github/scripts/daily-run.js
+      - name: Save update.txt
+        run: |
+          git config user.name "Automated assessment"
+          git config user.email "actions@users.noreply.github.com"
+          git add update.txt
+          git diff --cached --quiet && echo "No change" && exit 0
+          git commit -m "Automated assessment $(date -u +'%d %b %Y %H:%M UTC')"
+          git pull --rebase
+          git push
