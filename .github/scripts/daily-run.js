@@ -35,16 +35,36 @@ function serve() {
   await page.goto(`http://127.0.0.1:${port}/${PAGE}`, { waitUntil: 'domcontentloaded' });
 
   /* unlock StatiCrypt, if the page is encrypted */
-  const pw = await page.$('#staticrypt-password, input[type=password]');
-  if (pw && !(await page.evaluate(() => typeof window.runAutomatedAssessment === 'function'))) {
+  const ready = () => page.evaluate(() => typeof window.runAutomatedAssessment === 'function').catch(() => false);
+  const waitReady = ms => page.waitForFunction(() => typeof window.runAutomatedAssessment === 'function', null, { timeout: ms }).then(() => true, () => false);
+  await page.waitForLoadState('load').catch(() => {});
+  await page.waitForTimeout(1500);
+  if (!(await ready()) && (await page.$('input[type=password]'))) {
     if (!PASS) throw new Error('The page is password-protected but the STATICRYPT_PASSWORD secret is not set.');
-    await pw.fill(PASS);
-    const btn = await page.$('#staticrypt-form button, #staticrypt-form input[type=submit], button[type=submit], input[type=submit]');
-    if (btn) await btn.click(); else await pw.press('Enter');
-    log('submitted password');
+    log('password page found', PASS !== PASS.trim() ? '(WARNING: the secret starts or ends with a space)' : '');
+    /* attempt 1: type it into the form, the way a person does */
+    const pw = await page.$('#staticrypt-password, input[type=password]');
+    await pw.click(); await pw.fill(PASS);
+    await page.evaluate(() => { const f = document.querySelector('#staticrypt-form') || document.querySelector('input[type=password]').form; if (f && f.requestSubmit) f.requestSubmit(); else if (f) f.submit(); });
+    log('submitted password (form)');
+    let ok = await waitReady(45000);
+    if (!ok) {
+      const txt = await page.evaluate(() => document.body ? document.body.innerText.replace(/\s+/g, ' ').slice(0, 300) : '').catch(() => '');
+      log('after form submit the page shows:', JSON.stringify(txt));
+      /* attempt 2: StatiCrypt's own password-in-link method */
+      await page.goto(`http://127.0.0.1:${port}/${PAGE}#staticrypt_pwd=${encodeURIComponent(PASS)}`, { waitUntil: 'load' });
+      log('tried password link');
+      ok = await waitReady(45000);
+    }
+    if (!ok) {
+      const txt = await page.evaluate(() => document.body ? document.body.innerText.replace(/\s+/g, ' ').slice(0, 300) : '').catch(() => '');
+      const stillLocked = !!(await page.$('input[type=password]'));
+      throw new Error(stillLocked
+        ? 'The site password was not accepted. Check STATICRYPT_PASSWORD matches the site password exactly (no extra spaces). Page shows: ' + txt
+        : 'The password was accepted but the dashboard did not start. Page shows: ' + txt);
+    }
   }
-  await page.waitForFunction(() => typeof window.runAutomatedAssessment === 'function', null, { timeout: 60000 })
-    .catch(() => { throw new Error('Could not open the dashboard. Check that STATICRYPT_PASSWORD matches the site password.'); });
+  if (!(await waitReady(60000))) throw new Error('The dashboard did not start (no password page was found either).');
   log('dashboard open');
 
   /* let the full scan finish */
