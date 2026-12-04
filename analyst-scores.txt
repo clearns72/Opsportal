@@ -1,0 +1,10 @@
+# ANALYST-SET SCORES
+# Each line sets one indicator for every viewer and overrides the automated assessment.
+# Easiest way: on the dashboard, open "Review & score" on a story, choose the indicator and level,
+# click "Copy for website", then paste the copied line at the bottom of this file and click "Commit changes".
+#
+# Format:   INDICATOR = LEVEL | reason | date
+# Example:  TW-03 = 2 | Belgian terror cell dismantled; Reuters, BBC, DW | 2026-12-04
+# Levels:   -1, 0, 0.5, 1, 2, 3
+# To hand an indicator back to the automation, delete its line.
+# Lines starting with # are notes and are ignored.
