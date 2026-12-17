@@ -25,9 +25,9 @@ function serve() {
 
 (async () => {
   const srv = await serve(), port = srv.address().port;
-  const browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {});
+  const browser = await chromium.launch(Object.assign({ args: ['--disable-web-security'] }, process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}));   // v19.1: read every source directly
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, timezoneId: 'UTC' });
-  await ctx.addInitScript(() => { try { localStorage.setItem('osint_v15_author', 'true'); } catch (e) {} window.__holdAuto = true; });
+  await ctx.addInitScript(() => { try { localStorage.setItem('osint_v15_author', 'true'); } catch (e) {} window.__holdAuto = true; window.__OPSWATCH_JOB = true; });
   const page = await ctx.newPage();
   page.on('dialog', d => (d.type() === 'confirm' ? d.dismiss() : d.accept()).catch(() => {}));
   page.on('pageerror', e => log('page error:', e.message));
